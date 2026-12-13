@@ -1,0 +1,14 @@
+Use Case ID: UC-07
+Use Case Name: User Registration
+Primary Actor: Visitor
+Description: Registers.
+Preconditions:
+- The user clicks the register button.
+Main Success Scenario:
+1. The user clicks the blue Register button and enters data, then the system saves it to the SQL database.
+3. The system shows a message.
+Alternative Flows:
+2a. Email already used.
+9b. If the form is invalid, the system displays an error.
+Postconditions:
+- The user enters the system.

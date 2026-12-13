@@ -1,0 +1,9 @@
+EXAMPLE reference rules (for testing only - replace with your university's real PRD guidelines)
+
+A PRD must state the purpose of the product and the problem it solves.
+A PRD must define the target users.
+A PRD must list measurable success metrics.
+A PRD must define what is in scope and out of scope.
+Every feature in a PRD must have acceptance criteria.
+A PRD must include a risk analysis section.
+A PRD must name the document owner and include version history.

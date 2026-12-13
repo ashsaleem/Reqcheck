@@ -1,0 +1,36 @@
+Use Case ID: UC-01
+Use Case Name: Place Order
+Primary Actor: Customer
+Secondary Actors: Payment Gateway
+Description: The customer orders the items in the shopping cart.
+Preconditions:
+- The customer is logged in.
+- The shopping cart contains at least one item.
+Trigger: The customer chooses to check out.
+Main Success Scenario:
+1. The customer submits the order.
+2. The system displays the order summary.
+3. The customer confirms the order.
+4. The system verifies payment with the Payment Gateway.
+5. The system records the order and displays a confirmation.
+Alternative Flows:
+4a. If the payment is declined, the system informs the customer and the flow returns to step 3.
+Exception Flows:
+2a. If the cart is empty, the system displays an error and the use case ends.
+Postconditions:
+- The order is stored with the status "Placed".
+- The order has not been created if payment failed.
+Business Rules: An order requires at least one item.
+
+Use Case ID: UC-02
+Use Case Name: Verify Payment
+Primary Actor: Payment Gateway
+Description: The payment is checked.
+Preconditions:
+- An order exists.
+Trigger: The system requests payment verification.
+Main Success Scenario:
+1. The system sends the payment details to the Payment Gateway.
+2. The Payment Gateway confirms the payment.
+Postconditions:
+- The payment is verified.
