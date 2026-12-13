@@ -270,6 +270,35 @@ def build_report_docx(result: AnalysisResult, verification: dict | None = None,
                    [[f"{c.id}: {c.text}", c.status.replace("_", " "), c.explanation, c.evidence_quote or "-"]
                     for c in result.rule_checks])
 
+    if result.mode == "prd" and result.prd_assessment:
+        assessment = result.prd_assessment
+        docx.add_heading("3. PRD readiness assessment", 1)
+        docx.add_paragraph(f"Verdict: {assessment['verdict']}  |  Score: {assessment['score']} / 5")
+        docx.add_paragraph(assessment["summary"])
+        docx.add_paragraph(
+            "Validation reviews evidence for user problem, customer alignment, product-market fit hypotheses, "
+            "and business value. Verification checks completeness, clarity, measurable criteria, and consistency. "
+            "A PRD alone cannot prove real-world product-market fit."
+        )
+        _add_table(docx, ["Dimension", "Score (1-5)"],
+                   [[key.replace("_", " ").capitalize(), value]
+                    for key, value in assessment["section_scores"].items()])
+        if assessment["features"]:
+            docx.add_heading("Feature-to-value traceability", 2)
+            _add_table(docx, ["Feature", "User pain evidence", "Business objective evidence", "Value", "Assessment"],
+                       [[item["feature_quote"], item["user_pain_quote"] or "Not stated",
+                         item["business_objective_quote"] or "Not stated", item["value"], item["assessment"]]
+                        for item in assessment["features"]])
+        if assessment["findings"]:
+            docx.add_heading("Prioritized assessment findings", 2)
+            _add_table(docx, ["Priority", "Finding", "Section", "Source refs", "Evidence", "Explanation",
+                              "Recommendation", "Rewrite"],
+                       [[item["priority"], item["title"], item["section"],
+                         ", ".join(item["source_refs"]) or "Missing / not located",
+                         item["evidence_quote"] or "(missing-content finding)", item["explanation"],
+                         item["recommendation"], item["rewrite"]]
+                        for item in assessment["findings"]])
+
     # ---- findings
     docx.add_heading("3. Detected problems", 1)
     if result.findings:

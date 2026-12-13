@@ -17,6 +17,7 @@ from typing import Callable
 from . import config, prompts
 from .analyzer import _as_list, chunk_blocks
 from .models import AnalysisResult, Change, Document, Finding, RuleCheck
+from .prd_assessor import PRDAssessmentAgent
 from .validator import check_rewrite, normalize_text, quote_in_text, sanitize_rewrite
 
 ProgressFn = Callable[[float, str], None]
@@ -52,6 +53,9 @@ class PRDValidator:
         numbered = prd.numbered_text(blocks)
 
         self._check_rules(prd, numbered, rules, result)
+        self.progress(0.96, "Validating product value and verifying PRD quality...")
+        result.prd_assessment = PRDAssessmentAgent(self.llm).run(prd)
+        result.warnings.extend(result.prd_assessment["warnings"])
         self._finalize(result)
         self.progress(1.0, "Validation complete")
         return result

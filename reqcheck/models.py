@@ -134,6 +134,7 @@ class AnalysisResult:
     scores: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     stats: dict = field(default_factory=dict)
+    prd_assessment: dict | None = None
     verification: dict | None = None
 
     # ---- saving / loading -------------------------------------------------

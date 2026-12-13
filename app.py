@@ -50,7 +50,14 @@ with st.sidebar:
                           ["SRS analysis", "PRD validation", "Requirement alignment", "Use case checker"])
     mode = {"SRS analysis": "srs", "PRD validation": "prd",
             "Requirement alignment": "alignment", "Use case checker": "usecase"}[mode_label]
-    st.caption("Your document text is sent to Google's Gemini API for analysis.")
+    if config.OFFLINE_DEMO:
+        st.caption("This offline demo uses fixed sample output; it does not contact Gemini.")
+        st.warning(
+            "OFFLINE DEMO: fixed sample output only. No Gemini request is made; "
+            "this is not a live AI assessment."
+        )
+    else:
+        st.caption("Your document text is sent to Google's Gemini API for analysis.")
 
 
 if mode == "usecase":
@@ -60,30 +67,40 @@ if mode == "usecase":
 
 
 # ------------------------------------------------------------- analysis run
-def run_analysis(upload, ref_file, ref_url, ref_text) -> None:
-    file_bytes = upload.getvalue()
-    document = parse_document(file_bytes, upload.name)
+def run_analysis(upload, ref_file, ref_url, ref_text, pasted_text: str = "") -> None:
+    if upload is not None:
+        file_bytes = upload.getvalue()
+        document = parse_document(file_bytes, upload.name)
+    elif mode == "prd" and pasted_text.strip():
+        file_bytes = pasted_text.encode("utf-8")
+        document = parse_text(pasted_text, "pasted_prd.txt")
+    else:
+        raise ParseError("Upload a document or paste PRD text before analysing.")
 
     reference_doc, reference_name = None, ""
     if mode in ("prd", "alignment"):
         reference_doc, reference_name = load_reference(
             ref_file.getvalue() if ref_file else None, ref_file.name if ref_file else "", ref_url, ref_text)
 
-    llm = GeminiClient(config.get_api_key(), config.DEFAULT_MODEL)
-    bar = st.progress(0.0, text="Starting...")
-
-    def progress(fraction: float, message: str) -> None:
-        bar.progress(min(max(fraction, 0.0), 1.0), text=message)
-
-    if mode == "srs":
-        result = SRSAnalyzer(llm, progress).run(document)
-    elif mode == "prd":
-        result = PRDValidator(llm, progress).run(document, reference_doc, reference_name)
+    if mode == "prd" and config.OFFLINE_DEMO:
+        from reqcheck.offline_demo import run_offline_demo
+        result = run_offline_demo(document)
     else:
-        if reference_doc is None:
-            raise ParseError("Requirement alignment needs a reference file, link, or pasted text.")
-        result = AlignmentValidator(llm, progress).run(document, reference_doc, reference_name)
-    bar.empty()
+        llm = GeminiClient(config.get_api_key(), config.DEFAULT_MODEL)
+        bar = st.progress(0.0, text="Starting...")
+
+        def progress(fraction: float, message: str) -> None:
+            bar.progress(min(max(fraction, 0.0), 1.0), text=message)
+
+        if mode == "srs":
+            result = SRSAnalyzer(llm, progress).run(document)
+        elif mode == "prd":
+            result = PRDValidator(llm, progress).run(document, reference_doc, reference_name)
+        else:
+            if reference_doc is None:
+                raise ParseError("Requirement alignment needs a reference file, link, or pasted text.")
+            result = AlignmentValidator(llm, progress).run(document, reference_doc, reference_name)
+        bar.empty()
 
     reference_text = reference_doc.full_text if reference_doc else ""
     database.save_run(result, file_bytes, reference_text)
@@ -102,13 +119,29 @@ tab_upload, tab_results, tab_review, tab_output, tab_history = st.tabs(
 with tab_upload:
     st.caption("Tip: re-uploading a document starts a fresh analysis. To compare it with the previous "
                "version, generate it in **Document & report**, then use **Verify the improved document again**.")
+    pasted_text = ""
+    input_method = "Upload file"
+    if mode == "prd":
+        st.markdown(
+            "**PRD assessment includes:** product/problem evidence, business value, customer alignment, "
+            "required sections, user journeys, edge cases, acceptance criteria, measurable KPIs, "
+            "scope boundaries, and cross-section consistency."
+        )
+        input_method = st.radio(
+            "PRD input method", ["Upload file", "Paste text"], horizontal=True, key="prd_input_method"
+        )
     if mode == "srs":
         st.subheader("Upload an SRS document")
     elif mode == "prd":
-        st.subheader("Upload a PRD document")
+        st.subheader("Provide a PRD document")
     else:
         st.subheader("Upload the requirements document")
-    upload = st.file_uploader("PDF or Word file", type=["pdf", "docx"], key=f"upload_{mode}")
+    if mode == "prd" and input_method == "Paste text":
+        pasted_text = st.text_area("Paste PRD text", height=260, key="prd_pasted_text",
+                                   placeholder="Paste the PRD, including headings and requirements.")
+        upload = None
+    else:
+        upload = st.file_uploader("PDF or Word file", type=["pdf", "docx"], key=f"upload_{mode}")
 
     ref_file, ref_url, ref_text = None, "", ""
     if mode in ("prd", "alignment"):
@@ -124,9 +157,10 @@ with tab_upload:
         ref_url = st.text_input("...or a link to the rules (web page or PDF)", placeholder="https://...")
         ref_text = st.text_area("...or paste the rules here", height=120)
 
-    if st.button("Analyse", type="primary", disabled=upload is None):
+    can_analyse = upload is not None if input_method == "Upload file" else True
+    if st.button("Analyse", type="primary", disabled=not can_analyse):
         try:
-            run_analysis(upload, ref_file, ref_url, ref_text)
+            run_analysis(upload, ref_file, ref_url, ref_text, pasted_text=pasted_text)
             st.success("Analysis finished. Open the **Results** tab.")
         except (ParseError, LLMError) as exc:
             st.error(str(exc))
@@ -146,8 +180,13 @@ with tab_results:
             st.caption(f"Validated against: {result.reference_name or 'Built-in PRD checklist'}")
         elif result.mode == "alignment":
             st.caption(f"Aligned against: {result.reference_name}")
+        assessment_warnings = (
+            result.prd_assessment.get("warnings", [])
+            if result.mode == "prd" and result.prd_assessment else []
+        )
         for warning in result.warnings:
-            st.warning(warning)
+            if warning not in assessment_warnings:
+                st.warning(warning)
 
         severity = result.counts_by_severity()
         cols = st.columns(4)
@@ -155,11 +194,19 @@ with tab_results:
             cols[0].metric("Requirements", result.stats.get("requirements", 0))
         elif result.mode == "alignment":
             cols[0].metric("Alignment", f"{result.scores.get('alignment', 0)} %")
+        elif result.mode == "prd" and result.prd_assessment:
+            assessment = result.prd_assessment
+            assessment_p0 = sum(item["priority"] == "P0" for item in assessment["findings"])
+            cols[0].metric("Score", f"{assessment['score']}/5")
+            cols[1].metric("Findings", len(assessment["findings"]))
+            cols[2].metric("P0 blockers", assessment_p0)
+            cols[3].metric("Features", len(assessment["features"]))
         else:
             cols[0].metric("Compliance", f"{result.scores.get('compliance', 0)} %")
-        cols[1].metric("Problems found", len(result.findings))
-        cols[2].metric("High severity", severity["high"])
-        cols[3].metric("Suggested changes", len(result.changes))
+        if not (result.mode == "prd" and result.prd_assessment):
+            cols[1].metric("Problems found", len(result.findings))
+            cols[2].metric("High severity", severity["high"])
+            cols[3].metric("Suggested changes", len(result.changes))
 
         if result.mode == "srs" and result.scores:
             st.markdown("**Average quality scores** (1 = poor, 5 = excellent)")
@@ -188,9 +235,75 @@ with tab_results:
                 "Evidence from PRD": c.evidence_quote, "Reference quote": c.source_quote,
             } for c in result.rule_checks]))
 
-        st.markdown("**Detected problems**")
+        if result.mode == "prd" and result.prd_assessment:
+            assessment = result.prd_assessment
+            st.markdown("### PRD readiness assessment")
+            verdict = assessment["verdict"]
+            if verdict == "Ready for Engineering Handoff":
+                st.success(f"**{verdict}** · Assessment score: {assessment['score']}/5")
+            elif verdict == "Needs Product Refinement":
+                st.warning(f"**{verdict}** · Assessment score: {assessment['score']}/5")
+            else:
+                st.error(f"**{verdict}** · Assessment score: {assessment['score']}/5")
+            st.write(assessment["summary"])
+            st.caption(
+                "Validation reviews evidence for user problem, customer alignment, product-market fit "
+                "hypotheses and business value. Verification checks the PRD's completeness, clarity, "
+                "measurability and consistency. A PRD cannot prove real-world product-market fit by itself."
+            )
+            st.markdown("**Section scores** (1 = major gap, 5 = specific and well-supported)")
+            score_labels = {
+                "problem_clarity": "Problem clarity",
+                "market_fit_evidence": "Product-market fit evidence",
+                "business_value": "Business value",
+                "customer_alignment": "Customer alignment",
+                "structural_completeness": "Structural completeness",
+                "requirement_clarity": "Requirement clarity",
+                "acceptance_criteria": "Acceptance criteria",
+                "metric_measurability": "Metric measurability",
+                "internal_consistency": "Internal consistency",
+                "scope_control": "Scope control",
+            }
+            scores = assessment["section_scores"]
+            st.dataframe(pd.DataFrame([
+                {"Dimension": score_labels[key], "Score (1-5)": value}
+                for key, value in scores.items()
+            ]), hide_index=True)
+
+            if assessment["features"]:
+                st.markdown("**Feature-to-value traceability**")
+                st.dataframe(pd.DataFrame([{
+                    "Proposed feature": item["feature_quote"],
+                    "User pain evidence": item["user_pain_quote"] or "Not stated",
+                    "Business objective evidence": item["business_objective_quote"] or "Not stated",
+                    "Value": item["value"],
+                    "Assessment": item["assessment"],
+                } for item in assessment["features"]]), hide_index=True)
+
+            st.markdown("**Prioritized assessment findings**")
+            if assessment["findings"]:
+                st.dataframe(pd.DataFrame([{
+                    "Priority": item["priority"],
+                    "Finding": item["title"],
+                    "Section / feature": item["section"],
+                    "Source blocks": ", ".join(item["source_refs"]) or "Missing / not located",
+                    "Verified evidence": item["evidence_quote"] or "No exact quote (missing-content finding)",
+                    "Why it matters": item["explanation"],
+                    "Recommended fix": item["recommendation"],
+                    "Concrete rewrite": item["rewrite"],
+                } for item in assessment["findings"]]), hide_index=True)
+            else:
+                st.success("The assessment found no priority gaps in the provided PRD.")
+
+            for warning in assessment["warnings"]:
+                st.warning(warning)
+
+        st.markdown("**Reference / checklist findings**" if result.mode == "prd" else "**Detected problems**")
         if not result.findings:
-            st.success("No problems detected.")
+            if result.mode == "prd":
+                st.info("No additional reference-rule findings. Review the prioritized assessment above.")
+            else:
+                st.success("No problems detected.")
         else:
             categories = sorted({f.category for f in result.findings})
             chosen = st.multiselect("Filter by category", categories, default=categories, format_func=label)

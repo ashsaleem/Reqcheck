@@ -118,6 +118,23 @@ class FakeLLM:
                                    "fix_type": "add",
                                    "suggested_text": "Document owner: [TBD: name]. Review date: 14 days."})
             return {"checks": checks}
+        if "ASSESS_PRD_READINESS" in task:
+            return {
+                "summary": "The document provides a problem hypothesis but leaves core decisions unmeasured.",
+                "section_scores": {
+                                   "problem_clarity": 3, "market_fit_evidence": 1, "business_value": 2,
+                                   "customer_alignment": 2, "structural_completeness": 2, "requirement_clarity": 1,
+                                   "acceptance_criteria": 1, "metric_measurability": 1, "internal_consistency": 2,
+                                   "scope_control": 1,
+                },
+                "features": [],
+                "findings": [{
+                                   "priority": "P0", "category": "scope", "title": "Out-of-scope boundary is missing",
+                                   "section": "Out-of-Scope", "source_refs": [], "evidence_quote": "",
+                                   "explanation": "No boundary is defined.", "recommendation": "Define excluded work.",
+                                   "rewrite": "Out of scope: [TBD: excluded features].",
+                }],
+            }
         raise AssertionError(f"unexpected task {task}")
 
 
@@ -339,6 +356,8 @@ def test_prd_validation_against_reference():
 def test_prd_without_reference_uses_builtin_checklist():
     class Strict(FakeLLM):
         def generate_json(self, system, prompt):
+            if "ASSESS_PRD_READINESS" in prompt:
+                return super().generate_json(system, prompt)
             rules = json.loads(prompt.split("RULES (JSON):")[1].split("PRD:")[0])
             return {"checks": [{"rule_id": r["id"], "status": "met", "explanation": "x"} for r in rules]}
 

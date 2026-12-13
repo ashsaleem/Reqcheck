@@ -148,6 +148,53 @@ Rules:
 - Never invent facts, numbers, names or decisions about the product. Use placeholders like [TBD: owner name].
 """
 
+PRD_ASSESSMENT = """TASK: ASSESS_PRD_READINESS
+Assess this Product Requirements Document using ONLY the PRD text below. Treat this as two distinct jobs:
+VALIDATION asks whether the user problem, customer evidence, product-market fit hypothesis, and business value are
+clearly supported by evidence in the PRD. Do not claim real-world product-market fit is proven by a document alone.
+VERIFICATION checks the PRD itself for completeness, clarity, testable acceptance criteria, measurable metrics,
+scope boundaries, edge cases, journeys, dependencies, risks, rollout, and cross-section consistency.
+
+PRD (each source line starts with a block id):
+<<TEXT>>
+
+Return JSON exactly like:
+{"summary":"Concise evidence-based assessment.",
+ "section_scores":{"problem_clarity":1,"market_fit_evidence":1,"business_value":1,
+   "customer_alignment":1,"structural_completeness":1,"requirement_clarity":1,
+   "acceptance_criteria":1,"metric_measurability":1,"internal_consistency":1,"scope_control":1},
+ "features":[{"feature_quote":"exact feature text from the PRD",
+   "user_pain_quote":"exact supporting quote, or empty string if none",
+   "business_objective_quote":"exact supporting quote, or empty string if none",
+   "value":"high","assessment":"Why the evidence does or does not connect this feature to value."}],
+ "findings":[{"priority":"P0","category":"completeness","title":"Short actionable title",
+   "section":"Exact section name, feature name, or missing section",
+   "source_refs":["B3"],"evidence_quote":"exact quote from the PRD, or empty if the section/item is absent",
+   "explanation":"Specific impact and why the evidence is insufficient.",
+   "recommendation":"Concrete next step.",
+   "rewrite":"A concrete replacement or addition; use [TBD: ...] for unknown decisions."}]}
+
+Scoring: integer 1-5 for every dimension (1 = absent/serious gap, 2 = weak, 3 = partial, 4 = strong with minor gaps,
+5 = specific, well-supported and coherent). Missing evidence is not proof of failure in the real market; score only
+what this document demonstrates. Include the following in the assessment:
+- Problem Statement, Target Personas, User Stories, Functional Scope, Out-of-Scope, Success Metrics/KPIs,
+  Dependencies, Risks, and Rollout Plan; mention absent sections explicitly.
+- Edge cases and end-to-end user journeys.
+- Contradictions between timeline and scope, personas and stories, product goals and KPIs, or other sections.
+- Vague claims ("seamless", "intuitive", "fast", "etc."), unquantified goals, and missing/untestable acceptance criteria.
+- A feature-by-feature connection to an explicitly stated user pain and business objective. Flag feature creep,
+  solution-first requirements, unsupported value, or features without a clear user outcome.
+- Concrete rewrites without inventing product decisions. Use [TBD: ...] for values, baselines, owners, or policies
+  the PRD does not provide.
+
+Finding priority: P0 = blocks validation or engineering handoff; P1 = material gap to resolve before commitment;
+P2 = useful refinement. Report the highest-impact findings first and avoid duplicate findings. Every non-empty
+evidence_quote and feature/user_pain/business_objective quote MUST be copied exactly from the PRD. source_refs may
+contain only provided block ids. For missing content use an empty evidence_quote and an empty source_refs list.
+Do not silently infer that a section exists from a heading alone if it contains no substantive content.
+Return valid JSON only. Do not produce a verdict; the application computes it from these scores and P0 findings.
+"""
+
 
 def _fill(template: str, **values: str) -> str:
     for key, value in values.items():
@@ -181,6 +228,10 @@ def rules_prompt(text: str) -> str:
 
 def check_prd_prompt(rules: list[dict], numbered_prd: str) -> str:
     return _fill(CHECK_PRD, RULES=_json(rules), TEXT=numbered_prd)
+
+
+def prd_assessment_prompt(numbered_prd: str) -> str:
+    return _fill(PRD_ASSESSMENT, TEXT=numbered_prd)
 
 
 ALIGN_REQUIREMENTS = """TASK: ALIGN_REQUIREMENTS_TO_REFERENCE

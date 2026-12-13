@@ -20,6 +20,7 @@ DB_PATH = DATA_DIR / "reqcheck.db"
 # --- Gemini -----------------------------------------------------------------
 # If you get a "model not found" error, set GEMINI_MODEL in .env to a current model name.
 DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+OFFLINE_DEMO = os.getenv("REQCHECK_OFFLINE_DEMO", "").strip().lower() in {"1", "true", "yes"}
 
 
 def get_api_key() -> str:

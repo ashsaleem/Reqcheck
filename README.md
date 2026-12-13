@@ -5,7 +5,8 @@ ReqCheck AI is a Streamlit application that helps review software requirements a
 ## What it does
 
 - **SRS review:** Extracts requirements and flags issues such as ambiguity, incompleteness, untestability, infeasibility, duplication, conflicts, and missing requirements.
-- **PRD review:** Checks a PRD against supplied reference material (a text file, URL, or pasted text), or a built-in checklist when no reference is supplied.
+- **PRD validation and verification:** Accepts an uploaded or pasted PRD, assesses problem/customer/business evidence and feature-to-value alignment, checks completeness, clarity, measurable criteria and internal consistency, and returns a readiness verdict with prioritized fixes.
+- **Reference checks:** Checks a PRD against supplied reference material (a text file, URL, or pasted text), or a built-in checklist when no reference is supplied.
 - **Review and export:** Shows evidence for findings, lets you accept or reject proposed changes, and exports revised Word documents and verification reports.
 - **Local history:** Stores analysis history in a local SQLite database under `data/`.
 
@@ -22,8 +23,8 @@ The project tests do not need an API key.
 Clone the repository and change into its directory:
 
 ```shell
-git clone <repository-url>
-cd <repository-directory>
+git clone https://github.com/ashsaleem/Reqcheck.git
+cd Reqcheck
 ```
 
 Create and activate a virtual environment, then install dependencies.
@@ -77,6 +78,26 @@ Streamlit prints a local URL (usually `http://localhost:8501`) to open in your b
 
 - For SRS review, upload [`sample_docs/sample_srs.docx`](sample_docs/sample_srs.docx).
 - For PRD review, upload [`sample_docs/sample_prd.docx`](sample_docs/sample_prd.docx) and use [`sample_docs/sample_reference_rules.txt`](sample_docs/sample_reference_rules.txt) as the reference.
+- For the assessment-agent exercise, open [`sample_docs/flawed_prd_assessment.txt`](sample_docs/flawed_prd_assessment.txt), copy its text into PRD **Paste text**, and run the offline scripted demo below.
+
+## Reproduce the PRD assessment demo offline
+
+The included flawed QuickCart PRD deliberately contains an unsupported product-market-fit claim, a vanity metric, vague stories and criteria, undefined out-of-scope boundaries, feature creep, and rollout/dependency gaps. The offline demo exercises the real assessment/result UI with a fixed, clearly disclosed test response; it does **not** make a Gemini request and is not a live model-quality evaluation.
+
+**Windows PowerShell**
+
+```powershell
+$env:REQCHECK_OFFLINE_DEMO = "1"
+python -m streamlit run app.py
+```
+
+In the app, select **PRD validation**, choose **Paste text**, paste the contents of `sample_docs/flawed_prd_assessment.txt`, then select **Analyse**. Offline demo mode accepts only this included sample. Close the app and turn the demo off before running live analysis:
+
+```powershell
+Remove-Item Env:REQCHECK_OFFLINE_DEMO
+```
+
+For a real Gemini assessment, configure `.env` as described above and run without `REQCHECK_OFFLINE_DEMO`.
 
 ## Run tests
 
@@ -95,6 +116,8 @@ app.py                  Streamlit interface and user workflows
 reqcheck/               Analysis, validation, parsing, and export logic
   analyzer.py           SRS analysis pipeline
   prd_validator.py      PRD checks against reference rules
+  prd_assessor.py       PRD validation, readiness scoring, and evidence checks
+  offline_demo.py       Fixed, clearly labelled offline sample assessment
   llm.py                Gemini API integration
   prompts.py            Prompts used for AI analysis
   rules.py              Deterministic requirement checks
@@ -107,6 +130,9 @@ reqcheck/               Analysis, validation, parsing, and export logic
 tests/                  Automated tests and fixtures
 sample_docs/            Example input documents
 docs/                   Audit, implementation, and compliance notes
+docs/PRD_ASSESSMENT_AGENT_TUTORIAL.pdf  Step-by-step agent tutorial and app screenshots
+docs/PRD_ASSESSMENT_AGENT_TUTORIAL.md   Accessible source for the tutorial
+docs/build_prd_assessment_pdf.py       Rebuild the PDF after updating the tutorial or screenshots
 data/                   Local application data (database is not committed)
 ```
 
@@ -132,3 +158,5 @@ data/                   Local application data (database is not committed)
 - [`docs/02_RULE_MAPPING_AND_PLAN.md`](docs/02_RULE_MAPPING_AND_PLAN.md) — rule mapping and architecture notes
 - [`docs/03_PROGRESS.md`](docs/03_PROGRESS.md) — implementation status and known caveats
 - [`docs/04_USECASE_COMPLIANCE.md`](docs/04_USECASE_COMPLIANCE.md) — use-case checker compliance notes
+- [`docs/PRD_ASSESSMENT_AGENT_TUTORIAL.pdf`](docs/PRD_ASSESSMENT_AGENT_TUTORIAL.pdf) — repeatable tutorial with screenshots of the labelled offline demo, not a live Gemini run
+- Rebuild the tutorial PDF after editing its source or screenshots: `python docs/build_prd_assessment_pdf.py`.
